@@ -2067,7 +2067,7 @@ const BUMPS={"vitc": {"n": "Crema con vitamina C · Precio especial en tu pedido
 const BUMP_FOR={"cuello": "vitc", "vitc": "cica", "cica": "vitc"};
 /* Una oferta solo se ofrece si su producto sigue a la venta y, con la tienda conectada, si la oferta existe en la tienda. */
 function bumpOk(b){ if(!byId[b]) return false; try{ if(typeof TDS!=="undefined"&&TDS.ready&&!TDS.map["bump-"+b]) return false; }catch(e){} return true; }
-function bumpPick(){ const ids=cart.map(l=>l.id); for(const l of cart){ const b=BUMP_FOR[l.id]; if(b&&!ids.includes(b)&&bumpOk(b)) return b; } return Object.keys(BUMPS).find(b=>!ids.includes(b)&&bumpOk(b))||null; }
+function bumpPick(){ const ids=cart.map(l=>l.id).concat(cart.map(l=>(giftOf(l.id,l.n)||{}).id).filter(Boolean)); for(const l of cart){ const b=BUMP_FOR[l.id]; if(b&&!ids.includes(b)&&bumpOk(b)) return b; } return Object.keys(BUMPS).find(b=>!ids.includes(b)&&bumpOk(b))||null; }
 function bumpBase(){ const l=cart.find(l=>BUMP_FOR[l.id]===bumpPick()); return l?byId[l.id]:null; }
 /* Precio de la oferta: el que tiene ese producto en la tienda (así la página nunca muestra otro precio que el que se cobra);
    si la tienda todavía no respondió, el de esta lista. Las ofertas solo se muestran en el checkout, sobre un pedido ya armado. */
