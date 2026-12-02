@@ -15,11 +15,14 @@ window.TIENDY_CONFIG = {
   BASE: "https://www.tiendy.com.py/api/storefront/v1",
   SLUGS: {},
   /* Código fijo de cada producto en Tiendy: se completa cuando la tienda esté creada. */
-  IDS: { cuello: "cmx5aydh800297t6hkttiaoz7", vitc: "cmx5aydhj002b7t6hlk8o4qoo", cica: "cmx5aydho002d7t6h3rkekbf6", "bump-vitc": "cmx5aydhu002f7t6howdpfd48", "bump-cica": "cmx5aydi0002h7t6huo1sidpo" },
+  IDS: { cuello: "cmx5aydh800297t6hkttiaoz7", vitc: "cmx5aydhj002b7t6hlk8o4qoo", cica: "cmx5aydho002d7t6h3rkekbf6", "bump-vitc": "cmx5aydhu002f7t6howdpfd48", "bump-cica": "cmx5aydi0002h7t6huo1sidpo", "gift-vitc": "cmx5pon3z00udc7ourj5f15ho", "gift-cica": "cmx5pon4800uhc7ouf4bsr4cd" },
   /* WhatsApp de la tienda para los botones de la página. Vacío = usa el número cargado en la tienda de Tiendy. */
   WA: "0974137787",
   /* Opiniones: solo capturas reales del WhatsApp de la tienda. Nunca el número ni el apellido. Vacío = la sección no aparece. */
-  OPINIONES: [],
+  /* Opiniones: solo mensajes reales del WhatsApp de la tienda. Nunca el número ni el apellido. Sin permiso de la clienta, el nombre queda reservado (a). */
+  OPINIONES: [
+    { a: "Clienta de Royelia", c: "Asunción", f: "6 de noviembre de 2026", t: "Recibi conforme", k: "Pidió", p: "Mascarilla de cuello", pid: "cuello", img: "op-clienta1.jpg", w: 620, h: 124 }
+  ],
   /* Ruleta: se enciende cuando existan los cupones en Tiendy y la planilla de registro. */
   RULETA: { on: true, api: "https://script.google.com/macros/s/AKfycbyGtzrLxhHHbUG4VdVhBksuG9KsOcKSSnv0moT9x578iFHV3DuhXoJvFCQC7CAsbadd-A/exec?t=ry", stackNote: "No se suma a los packs de 2 o 3 unidades.",
     prizes: [
@@ -1069,7 +1072,7 @@ quitarProductos(SIN_STOCK);
 
 /* Packs: precios y regalos de la tienda actual; donde no hay precio fijo, 2 u. 30% menos y 3 u. 35% menos. */
 const TIERS={"cuello": {"2": 222600, "3": 310050}, "vitc": {"2": 167700, "3": 232200}, "cica": {"2": 166600, "3": 232050}};
-const GIFTS={"cuello": {"3": {"t": "1 crema con vitamina C", "id": "vitc"}}, "vitc": {"3": {"t": "2 cremas para cicatrices", "id": "cica"}}, "cica": {"2": {"t": "1 crema para cicatrices"}, "3": {"t": "1 crema con vitamina C", "id": "vitc"}}};
+const GIFTS={"cuello": {"3": {"t": "1 crema con vitamina C", "id": "vitc", "td": "gift-vitc", "q": 1}}, "vitc": {"3": {"t": "2 cremas para cicatrices", "id": "cica", "td": "gift-cica", "q": 2}}, "cica": {"2": {"t": "1 crema para cicatrices", "td": "gift-cica", "q": 1}, "3": {"t": "1 crema con vitamina C", "id": "vitc", "td": "gift-vitc", "q": 1}}};
 const giftOf=(id,n)=>{ const g=GIFTS[id]&&GIFTS[id][n]; if(!g) return null; if(g.id&&!byId[g.id]){ const f=GIFTS[id][2]; return f&&!f.id?f:null; } return g; };
 const packPriceLocal=(p,n)=>n===1?p.price:(TIERS[p.id]&&TIERS[p.id][n])||(n===2?Math.round(p.price*2*0.7):Math.round(p.price*3*0.65));
 const offPct=(p,n)=>Math.round((1-packPrice(p,n)/(p.price*n))*100);
@@ -1098,6 +1101,8 @@ function tdMatch(list){
     if(t) TDS.map[p.id]={productId:t.id,slug:t.slug,img:TD.imageOf(t),skus:t.skus||null,item:t};
   });
   if(typeof BUMPS!=="undefined") Object.entries(BUMPS).forEach(([k,b])=>{ const t=find("bump-"+k,b.n); if(t) TDS.map["bump-"+k]={productId:t.id,slug:t.slug,img:TD.imageOf(t),skus:t.skus||null,item:t,bump:true}; });
+  /* Regalos de los packs que existen como producto en la tienda (van dentro de un combo): solo por su código fijo. */
+  Object.keys(ids).filter(k=>k.startsWith("gift-")).forEach(k=>{ const t=list.find(x=>String(x.id)===String(ids[k])); if(t) TDS.map[k]={productId:t.id,slug:t.slug,img:TD.imageOf(t),skus:t.skus||null,item:t,gift:true}; });
 }
 /* ¿La tienda dice que este producto no se puede comprar ahora? (sin stock, pausado o no disponible) */
 const tdOut=st=>/AGOTAD|SIN.?STOCK|OUT.?OF|INACTIV|ARCHIV|BORRADOR|PAUSAD/i.test(String(st||""));
@@ -1110,7 +1115,7 @@ function tdSinStock(m){
 function tdStockSync(){
   try{
     const fuera=P.filter(p=>!TDS.map[p.id]||tdSinStock(TDS.map[p.id])).map(p=>p.id);
-    Object.keys(TDS.map).filter(k=>k.startsWith("bump-")&&tdSinStock(TDS.map[k])).forEach(k=>{ delete TDS.map[k]; });
+    Object.keys(TDS.map).filter(k=>/^(bump|gift)-/.test(k)&&tdSinStock(TDS.map[k])).forEach(k=>{ delete TDS.map[k]; });
     if(!fuera.length||fuera.length>P.length/2||typeof quitarProductos!=="function") return;
     const antes=cart.length; cart=cart.filter(l=>!fuera.includes(l.id));
     quitarProductos(fuera); fuera.forEach(id=>{ delete TDS.map[id]; });
@@ -1125,6 +1130,8 @@ function skuFor(id,tone){
 function tdItems(){
   const lines=cart.map(l=>({id:l.id,tone:l.tone,n:l.n})); if(bump&&BUMP.id&&TDS.map["bump-"+BUMP.id]) lines.push({id:"bump-"+BUMP.id,tone:null,n:1});
   if(lines.some(l=>!TDS.map[l.id])) return null;
+  /* El regalo del pack viaja como una línea más del pedido: la tienda lo cobra dentro del combo (precio del pack) y queda anotado en el pedido. */
+  { const gq={}; cart.forEach(l=>{ const g=typeof giftOf==="function"&&giftOf(l.id,l.n); if(g&&g===(GIFTS[l.id]||{})[l.n]&&g.td&&TDS.map[g.td]) gq[g.td]=(gq[g.td]||0)+(g.q||1); }); Object.keys(gq).forEach(k=>lines.push({id:k,tone:null,n:gq[k]})); }
   return lines.map(l=>{const it={productId:TDS.map[l.id].productId,quantity:l.n}; const s=skuFor(l.id,l.tone); if(s) it.skuId=s; return it;});
 }
 const tdContents=items=>(items||[]).map(i=>({id:String(i.productId),quantity:i.quantity}));
@@ -1282,7 +1289,8 @@ async function tdSum(S){
     TDS.cpOk=!!(cp&&!cpMsg); if(TDS.cpOk) base.couponCode=cp.code;
     S.querySelectorAll(".row.e,.row.t,.row.q,.stockw").forEach(n=>n.remove());
     const row=(a,b,c)=>{const r=el("div","row "+(c||"q")); r.append(el("span",null,a),el("span",null,b)); S.append(r);};
-    if(q.bundleSavings) row("Ahorro por packs","− "+gs(q.bundleSavings));
+    /* el valor del regalo no se cuenta como "ahorro": se muestra el mismo ahorro del pack que se ve en el producto */
+    { let gv=0; try{ cart.forEach(l=>{ const g=giftOf(l.id,l.n), m=g&&g===(GIFTS[l.id]||{})[l.n]&&g.td&&TDS.map[g.td]; if(m) gv+=(Number(m.item.salePrice||m.item.price)||0)*(g.q||1); }); }catch(e){} const sv=(q.bundleSavings||0)-gv; if(sv>0) row("Ahorro por packs","− "+gs(sv)); }
     if(q.couponDiscount) row(TDS.cpOk?"Tu premio · "+(cp.row||cp.t):"Cupón","− "+gs(q.couponDiscount));
     else if(TDS.cpOk) row("Tu premio",cp.t);
     if(cpMsg) S.append(el("p","note stockw",cpMsg));
