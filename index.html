@@ -49,7 +49,7 @@ window.TIENDY_CONFIG = {
   BASE: "https://www.tiendy.com.py/api/storefront/v1",
   SLUGS: {},
   /* Código fijo de cada producto en Tiendy: se completa cuando la tienda esté creada. */
-  IDS: { cuello: "cmx5aydh800297t6hkttiaoz7", vitc: "cmx5aydhj002b7t6hlk8o4qoo", cica: "cmx5aydho002d7t6h3rkekbf6", "bump-vitc": "cmx5aydhu002f7t6howdpfd48", "bump-cica": "cmx5aydi0002h7t6huo1sidpo", "gift-vitc": "cmx5pon3z00udc7ourj5f15ho", "gift-cica": "cmx5pon4800uhc7ouf4bsr4cd" },
+  IDS: { cuello: "cmx5aydh800297t6hkttiaoz7", vitc: "cmx5aydhj002b7t6hlk8o4qoo", cica: "cmx5aydho002d7t6h3rkekbf6", "bump-vitc": "cmx5aydhu002f7t6howdpfd48", "bump-cica": "cmx5aydi0002h7t6huo1sidpo", "bump-cuello": "cmx737vfk002mzpyr6cpscw30", "gift-vitc": "cmx5pon3z00udc7ourj5f15ho", "gift-cica": "cmx5pon4800uhc7ouf4bsr4cd" },
   /* WhatsApp de la tienda para los botones de la página. Vacío = usa el número cargado en la tienda de Tiendy. */
   WA: "0974137787",
   /* Opiniones: solo capturas reales del WhatsApp de la tienda. Nunca el número ni el apellido. Vacío = la sección no aparece. */
@@ -2135,8 +2135,8 @@ function rerenderKeep(){ const y=window.scrollY; route(); window.scrollTo(0,y); 
 let bump=false, form={};
 function lineTotal(l){ return l.special!=null? l.special : packPrice(byId[l.id],l.n); }
 function cartTotal(){ return cart.reduce((a,l)=>a+lineTotal(l),0) + (bump&&BUMP.id?BUMP.price:0); }
-const BUMPS={"vitc": {"n": "Crema con vitamina C · Precio especial en tu pedido", "why": "Crema hidratante para rostro y contorno de ojos. Va en el mismo paquete."}, "cica": {"n": "Crema para cicatrices · Precio especial en tu pedido", "why": "Crema cosmética para cuidar la apariencia de las marcas en la piel."}};
-const BUMP_FOR={"cuello": "vitc", "vitc": "cica", "cica": "vitc"};
+const BUMPS={"vitc": {"n": "Crema con vitamina C · Precio especial en tu pedido", "why": "Crema hidratante para rostro y contorno de ojos.", "vid": "bump-vitc-v", "cap": "Así se usa: a toquecitos en rostro y contorno de ojos"}, "cica": {"n": "Crema para cicatrices · Precio especial en tu pedido", "why": "Crema cosmética para cuidar la apariencia de las marcas en la piel.", "vid": "bump-cica-v", "cap": "Así se usa: una pequeña cantidad sobre la piel limpia y seca"}, "cuello": {"n": "Mascarilla de cuello · Precio especial en tu pedido", "why": "Mascarilla de colágeno para hidratar y suavizar la piel del cuello. Kit de 4 parches.", "vid": "bump-cuello-v", "cap": "Así se usa: sobre el cuello limpio y seco"}};
+const BUMP_FOR={"cuello": "vitc", "vitc": "cuello", "cica": "vitc"};
 /* Una oferta solo se ofrece si su producto sigue a la venta y, con la tienda conectada, si la oferta existe en la tienda. */
 function bumpOk(b){ if(!byId[b]) return false; try{ if(typeof TDS!=="undefined"&&TDS.ready&&!TDS.map["bump-"+b]) return false; }catch(e){} return true; }
 function bumpPick(){ const ids=cart.map(l=>l.id).concat(cart.map(l=>(giftOf(l.id,l.n)||{}).id).filter(Boolean)); for(const l of cart){ const b=BUMP_FOR[l.id]; if(b&&!ids.includes(b)&&bumpOk(b)) return b; } return Object.keys(BUMPS).find(b=>!ids.includes(b)&&bumpOk(b))||Object.keys(BUMPS).find(b=>cart.some(l=>l.id===b)&&bumpOk(b))||Object.keys(BUMPS).find(b=>bumpOk(b))||null; }
