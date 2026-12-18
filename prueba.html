@@ -2264,7 +2264,7 @@ function drawSum(){
   const e=el("div","row e");e.append(el("span",null,"Envío"),el("span",null,xpOn&&xpOk()?"Exprés":"Gratis"));S.append(e);
   const t=el("div","row t");t.append(el("span",null,"Total al recibir"),el("span",null,gs(cartTotal())));S.append(t);
   /* un solo total: "Total a pagar" y el botón de tarjeta cambian en el mismo instante que el resumen; la tienda lo confirma enseguida */
-  try{ const ct=$("coTot"); if(ct&&!tdCoupon()){ const v=gs(cartTotal()); ct.querySelector("b").textContent=v; const cbn=$("cardBtn"), sp=cbn&&cbn.querySelector("span"), pc=cbn?(parseInt(cbn.dataset.pct,10)||0):0; if(sp&&/Gs\.\s?[\d.]+/.test(sp.textContent)) sp.textContent=sp.textContent.replace(/Gs\.\s?[\d.]+/,gs(Math.round(cartTotal()*(100-pc)/100)));
+  try{ const ct=$("coTot"); if(ct&&!tdCoupon()){ const v=gs(cartTotal()); ct.querySelector("b").textContent=v; const cbn=$("cardBtn"), sp=cbn&&cbn.querySelector("span"), pc=cbn?(parseInt(cbn.dataset.pct,10)||0):0; if(sp&&/Gs\.\s?[\d.]+/.test(sp.textContent)) sp.textContent=sp.textContent.replace(/Gs\.\s?[\d.]+/,gs(cartTotal()-Math.round(cartTotal()*pc/100)));
     const sbt=document.querySelector("#coTot ~ .paybtn.cod span, .paybtn.cod span"); if(sbt) sbt.textContent=sbt.textContent.replace(/Envío (gratis|exprés)/,xpOn&&xpOk()?"Envío exprés":"Envío gratis"); } }catch(e){}
   if(TDS.ready) tdSum(S);
 }
