@@ -1204,7 +1204,12 @@ const tdContents=items=>(items||[]).map(i=>({id:String(i.productId),quantity:i.q
 async function ensureTiers(id){
   if(!TDS.ready||!TDS.map[id]||TDS.qp[id]) return false;
   const m=TDS.map[id], s=skuFor(id,null), q={}; TDS.qp[id]=q;
-  await Promise.all([1,2,3].map(async n=>{ try{ const it={productId:m.productId,quantity:n}; if(s) it.skuId=s; const r=await TD.quote({items:[it]}); if(r&&typeof r.subtotal==="number") q[n]=r.subtotal; }catch(e){} }));
+  await Promise.all([1,2,3].map(async n=>{ try{ const it={productId:m.productId,quantity:n}; if(s) it.skuId=s; const its=[it];
+    /* El precio del pack se pide a la tienda tal como se cobra: con el regalo del pack adentro (combo). Si con el regalo saliera más caro, vale el precio sin regalo. */
+    { const g=typeof giftOf==="function"&&giftOf(id,n); if(g&&g===(GIFTS[id]||{})[n]){ const tds=[g.td,g.td2].filter(Boolean); if(tds.length&&tds.every(k=>TDS.map[k])) tds.forEach(k=>{ const gi={productId:TDS.map[k].productId,quantity:g.q||1}; const gk=skuFor(k,null); if(gk) gi.skuId=gk; its.push(gi); }); } }
+    let r=await TD.quote({items:its});
+    if(its.length>1){ let r0=null; try{ r0=await TD.quote({items:[it]}); }catch(e){} if(!(r&&typeof r.subtotal==="number")||(r0&&typeof r0.subtotal==="number"&&r0.subtotal<r.subtotal)) r=r0; }
+    if(r&&typeof r.subtotal==="number") q[n]=r.subtotal; }catch(e){} }));
   return Object.keys(q).length>0;
 }
 function rerender(){ const y=window.scrollY; route(); window.scrollTo(0,y); }
