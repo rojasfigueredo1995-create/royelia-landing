@@ -2356,7 +2356,7 @@ function drawCart(){
     const bb=el("button","addbtn light","Cambiar a "+un(p.id,nn)); bb.type="button"; bb.addEventListener("click",()=>{ul.n=nn; saveCart(); drawCart();}); box.append(bb); body.append(box); }
   const gift=el("div","gift");
   const has3=cart.some(l=>l.n===3);
-  { const gl=cart.map(l=>giftOf(l.id,l.n)).filter(Boolean); gift.append(document.createTextNode(gl.length?"🎁 ¡Listo! Tu pedido incluye de regalo: "+gl.map(g=>g.t).join(" y ")+".":"🎁 Llevando 3 unidades de un producto, tu pedido lleva regalo.")); }
+  { const gl=cart.map(l=>giftOf(l.id,l.n)).filter(Boolean); gift.append(document.createTextNode(gl.length?"🎁 ¡Listo! Tu pedido incluye de regalo: "+gl.map(g=>g.t).join(" y ")+".":(cart.some(l=>giftOf(l.id,2))?"🎁 Llevando 2 o 3 unidades, tu pedido lleva regalo.":"🎁 Llevando 3 unidades de un producto, tu pedido lleva regalo."))); }
   const bar=el("div","bar"); const i=el("i"); i.style.width=(has3?100:Math.min(100,Math.max(...cart.map(l=>l.n))/3*100))+"%"; bar.append(i); gift.append(bar); body.append(gift);
   cart.forEach((l,ix)=>{ const p=byId[l.id]; const r=el("div","li"); const th=el("div","th"); photo(th,"p-"+p.id,"Foto",{noup:true});
     const m=el("div"); m.append(el("b",null,p.short)); m.append(el("span","sb",(l.tone?l.tone+" · ":"")+(l.special!=null?"Precio especial del carrito":(l.n===1?un(p.id,1)+(unq(p.id,1)?" · "+unq(p.id,1):""):un(p.id,l.n)+(unq(p.id,l.n)?" ("+unq(p.id,l.n)+")":"")+" · "+offPct(p,l.n)+"% menos"+(giftOf(l.id,l.n)?" + "+giftOf(l.id,l.n).t+" de regalo":"")))));
