@@ -1081,7 +1081,7 @@ h1,h2{font-family:"Marcellus",Georgia,serif!important;font-weight:400!important;
       <nav aria-label="Nosotras"><h4>Nosotras</h4><a href="#nosotros">Sobre Royelia</a><a href="#productos">Productos</a><a href="#gracias" id="myOrd" hidden>Mi pedido</a><a data-wa="Hola, tengo una consulta sobre Royelia: " hidden>Contacto por WhatsApp</a></nav>
       <div class="flogo">ROYELIA</div>
     </div>
-    <ul class="ffacts"><li>Envío gratis a todo Paraguay</li><li>Asunción y Gran Asunción: 24 a 48 h hábiles</li><li>Interior: 48 a 72 h hábiles</li><li>Pagás en efectivo al recibir</li><li>Cambios hasta 30 días</li></ul>
+    <ul class="ffacts"><li>Envío gratis a todo Paraguay</li><li>Asunción y Central: 24 a 48 h hábiles</li><li>Interior: 48 a 72 h hábiles</li><li>Pagás en efectivo al recibir</li><li>Cambios hasta 30 días</li></ul>
     <p class="fcopy">© 2026, ROYELIA · PARAGUAY</p>
     <p class="fsafe">Tienda online, sin local de venta al público. Nunca te pediremos contraseñas, códigos de seguridad ni datos completos de tarjetas.</p>
   </div>
@@ -1167,6 +1167,8 @@ function tdMatch(list){
   if(typeof BUMPS!=="undefined") Object.entries(BUMPS).forEach(([k,b])=>{ const t=find("bump-"+k,b.n); if(t) TDS.map["bump-"+k]={productId:t.id,slug:t.slug,img:TD.imageOf(t),skus:t.skus||null,item:t,bump:true}; });
   /* Regalos de los packs que existen como producto en la tienda (van dentro de un combo): solo por su código fijo. */
   Object.keys(ids).filter(k=>k.startsWith("gift-")).forEach(k=>{ const t=list.find(x=>String(x.id)===String(ids[k])); if(t) TDS.map[k]={productId:t.id,slug:t.slug,img:TD.imageOf(t),skus:t.skus||null,item:t,gift:true}; });
+  /* Extra "envío exprés + paquete seguro": por nombre exacto. */
+  try{ const kx=norm(XPRS.n), t=list.find(x=>norm(x.name)===kx); if(t) TDS.map.xp={productId:t.id,slug:t.slug,img:null,skus:t.skus||null,item:t,extra:true}; }catch(e){}
 }
 /* ¿La tienda dice que este producto no se puede comprar ahora? (sin stock, pausado o no disponible) */
 const tdOut=st=>/AGOTAD|SIN.?STOCK|OUT.?OF|INACTIV|ARCHIV|BORRADOR|PAUSAD/i.test(String(st||""));
@@ -1193,6 +1195,7 @@ function skuFor(id,tone){
 }
 function tdItems(){
   const lines=cart.map(l=>({id:l.id,tone:l.tone,n:l.n})); if(bump&&BUMP.id&&TDS.map["bump-"+BUMP.id]) lines.push({id:"bump-"+BUMP.id,tone:null,n:1});
+  if(xpOn&&xpOk()) lines.push({id:"xp",tone:null,n:1});
   if(lines.some(l=>!TDS.map[l.id])) return null;
   /* El regalo del pack viaja como una línea más del pedido: la tienda lo cobra dentro del combo (precio del pack) y queda anotado en el pedido. */
   /* Si dos packs del carrito llevan el mismo regalo, la tienda arma un solo combo con ese producto: se manda la cantidad menor, así nunca cobra un regalo.
@@ -1326,9 +1329,10 @@ function tdCheckoutFields(fm){
     const tot=el("div","cotot"); tot.id="coTot"; tot.append(el("span",null,"Total a pagar"), el("b",null,"—")); sub.before(tot);
     { const tc=el("p","telchk"); tc.id="telChk"; tc.setAttribute("aria-live","polite"); tot.before(tc); const ti=fm.querySelector("#cTel"), up=()=>tdTelChk(tc,ti.value); if(ti){ ti.addEventListener("input",up); up(); } }
     mk(sub,"truck","PEDIR AHORA · PAGO AL RECIBIR",(cod.label||"Contra entrega")+" · Envío gratis");
+    if(!fm.querySelector(".trhint")){ const th=el("p","trhint"); th.append(el("b",null,"¿Preferís transferir? "), document.createTextNode("Hacé tu pedido acá. Nuestra vendedora te escribe por WhatsApp para confirmarlo y pasarte los datos.")); sub.before(th); }
     sub.addEventListener("click",()=>{ form.pago=cod.id; });
     if(card){ const cb=el("button"); cb.type="button"; const pct=card.adjustment&&card.adjustment.bps<0?Math.round(-card.adjustment.bps/100):0;
-      mk(cb,"card","PAGAR AHORA"+(pct?" · "+pct+"% OFF":""),"Pago seguro con tarjeta"); cb.id="cardBtn";
+      mk(cb,"card","PAGAR AHORA"+(pct?" · "+pct+"% OFF":""),"Pago seguro con tarjeta"); cb.id="cardBtn"; cb.dataset.pct=String(pct);
       cb.addEventListener("click",()=>{ form.pago=card.id; drawSum(); if(fm.requestSubmit) fm.requestSubmit(); else fm.dispatchEvent(new Event("submit",{cancelable:true})); });
       sub.after(cb); }
   }
@@ -1370,11 +1374,11 @@ async function tdSum(S){
     if(cpMsg) S.append(el("p","note stockw",cpMsg));
     const pa=q.paymentAdjustment&&typeof q.paymentAdjustment==="object"?Number(q.paymentAdjustment.amount)||0:Number(q.paymentAdjustment)||0;
     if(pa) row(pa<0?"Descuento por forma de pago":"Recargo por forma de pago",(pa>0?"+ ":"− ")+gs(Math.abs(pa)));
-    row("Envío",q.shippingPrice?gs(q.shippingPrice):"Gratis","e");
+    row("Envío",q.shippingPrice?gs(q.shippingPrice):(xpOn&&xpOk()?"Exprés":"Gratis"),"e");
     row("Total",gs(q.total),"t");
     const ct=document.getElementById("coTot"); if(ct) ct.querySelector("b").textContent=gs(q.total);
     const card=((TDS.store&&TDS.store.paymentOptions)||[]).find(o=>o.kind==="stripe"), cbtn=document.getElementById("cardBtn");
-    if(card&&cbtn&&!(opt&&opt.kind==="stripe")){ TD.quote(Object.assign({},base,{viaStripe:true,customPaymentMethodId:undefined},TDS.ship?{shippingMethodId:TDS.ship}:{})).then(c=>{ const sp=cbtn.querySelector("span"); if(sp&&c&&c.total) sp.textContent="Pago seguro con tarjeta · "+gs(c.total); }).catch(()=>{}); }
+    if(card&&cbtn&&!(opt&&opt.kind==="stripe")){ TD.quote(Object.assign({},base,{viaStripe:true,customPaymentMethodId:undefined},TDS.ship?{shippingMethodId:TDS.ship}:{})).then(c=>{ if(seq!==tdQuoteSeq) return; const sp=cbtn.querySelector("span"); if(sp&&c&&c.total) sp.textContent="Pago seguro con tarjeta · "+gs(c.total); }).catch(()=>{}); }
     if(q.stockIssues&&q.stockIssues.length) S.append(el("p","note stockw","⚠️ Hay un producto con stock limitado para esa cantidad. Bajá la cantidad o elegí otro."));
   }catch(e){}
 }
@@ -1399,12 +1403,12 @@ async function tdSubmit(fm,btn){
     const r=await TD.checkout(body,ckKey);
     const dep=TDS.cities&&TDS.cities.departments.find(d=>d.code===form.cDep);
     const its=cart.map(l=>({id:l.id,n:l.n,tone:l.tone||null})), bid=bump&&BUMP.id||null;
-    last={fresh:true,total:r.total,orderId:r.id,token:r.publicToken,tracking:r.trackingUrl,status:r.status,opt,name:form.cNom,tel:form.cTel,dep:dep?dep.name:"",pago:"td",items:its,bumpId:bid,body,extra:[]};
-    try{ localStorage.setItem("ry.lastOrder",JSON.stringify({token:r.publicToken,id:r.id,name:form.cNom,tel:form.cTel,items:its,bumpId:bid,dep:last.dep,at:Date.now()})); }catch(e){}
+    last={fresh:true,total:r.total,orderId:r.id,token:r.publicToken,tracking:r.trackingUrl,status:r.status,opt,name:form.cNom,tel:form.cTel,dep:dep?dep.name:"",pago:"td",items:its,bumpId:bid,xp:!!(xpOn&&xpOk()),body,extra:[]};
+    try{ localStorage.setItem("ry.lastOrder",JSON.stringify({token:r.publicToken,id:r.id,name:form.cNom,tel:form.cTel,items:its,bumpId:bid,xp:last.xp,dep:last.dep,at:Date.now()})); }catch(e){}
     tdPurchase(r);
     if(body.couponCode){ const pz=rlGet(); if(pz) last.prize={t:pz.t,gift:pz.gift||""}; rlUsed(r.id); }
     tdOrdLink();
-    cart=[]; bump=false; saveCart(); ckSig=null;
+    cart=[]; bump=false; xpOn=false; saveCart(); ckSig=null;
     if(opt&&opt.kind==="stripe"){ const p=await TD.pay(r.publicToken,location.origin+location.pathname+"#gracias"); const u=p&&(p.url||p.checkoutUrl||p.redirectUrl); if(u){ location.href=u; return; } }
     go("gracias");
   }catch(e){
@@ -1471,7 +1475,7 @@ async function tdUpsell(w){
 async function tdRestoreThanks(){
   let s=null; try{ s=JSON.parse(localStorage.getItem("ry.lastOrder")||"null"); }catch(e){}
   if(!s||!s.token||!TD.on) return false;
-  try{ const o=await TD.order(s.token); last={total:o.total,orderId:o.id,token:s.token,tracking:o.trackingUrl,status:o.status,opt:null,name:s.name,tel:s.tel,dep:s.dep||"",pago:"td",items:s.items||[],bumpId:s.bumpId||null,extra:[]}; return true; }catch(e){ return false; }
+  try{ const o=await TD.order(s.token); last={total:o.total,orderId:o.id,token:s.token,tracking:o.trackingUrl,status:o.status,opt:null,name:s.name,tel:s.tel,dep:s.dep||"",xp:!!s.xp,pago:"td",items:s.items||[],bumpId:s.bumpId||null,extra:[]}; return true; }catch(e){ return false; }
 }
 
 /* ---------- Ruleta de premios ----------
@@ -1554,7 +1558,7 @@ function rlOpen(auto){
   rlDraw(cv,SL); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{ if(cv.isConnected) rlDraw(cv,SL); });
   cv.style.transform="rotate("+rlRot+"deg)";
   const bases=()=>{ const tot=RULETA.prizes.reduce((a,p)=>a+p.w,0), de=el("details"); de.append(el("summary",null,"Bases del juego")); const ul=el("ul");
-    ["Un giro cada "+RULETA.days+" días por número de WhatsApp. Todas las porciones tienen premio.","El premio queda a nombre del WhatsApp con el que girás y solo vale en un pedido hecho con ese número.","El premio vale "+RULETA.hours+" horas desde que girás, para una compra en esta página, y se descuenta solo al finalizar el pedido.","Probabilidad de cada premio: "+RULETA.prizes.map(p=>p.t.toLowerCase()+" "+(Math.round(p.w/tot*1000)/10)+"%").join(" · ")+".","Los descuentos de 10%, 20% y 50% valen para 1 sola unidad de 1 producto: no se suman a los packs de 2 o 3 unidades.","El 10% y el 20% se pueden sumar a la oferta que aparece en el carrito, y en ese caso el descuento se aplica al total del pedido. El 50% no se suma a esa oferta.","La gift card y el regalo valen para cualquier compra sin packs.","Si dejás tu WhatsApp, te podemos escribir una vez para recordarte tu premio antes de que venza. Respondé BAJA y no te escribimos más.","No se cambia por dinero."].forEach(t=>ul.append(el("li",null,t))); de.append(ul); return de; };
+    ["Un giro cada "+RULETA.days+" días por número de WhatsApp. Todas las porciones tienen premio.","El premio queda a nombre del WhatsApp con el que girás y solo vale en un pedido hecho con ese número.","El premio vale "+RULETA.hours+" horas desde que girás, para una compra en esta página, y se descuenta solo al finalizar el pedido.","Probabilidad de cada premio: "+RULETA.prizes.map(p=>p.t.toLowerCase()+" "+(Math.round(p.w/tot*1000)/10)+"%").join(" · ")+".","Los descuentos de 10%, 20% y 50% valen para 1 sola unidad de 1 producto: no se suman a los packs de 2 o 3 unidades.","El 10% y el 20% se pueden sumar a la oferta que aparece en el carrito, y en ese caso el descuento se aplica al total del pedido. El 50% no se suma a esa oferta.","La gift card y el regalo valen para cualquier compra sin packs.","Si dejás tu WhatsApp, te podemos escribir una vez para recordarte tu premio antes de que venza.","No se cambia por dinero."].forEach(t=>ul.append(el("li",null,t))); de.append(ul); return de; };
   const demo=()=>{ if(RL_DEMO) head.append(el("span","rdemo","MODO PRUEBA · NO SE APLICA")); };
   /* el premio y su código aparecen acá mismo, sin esperar ningún mensaje */
   const showWin=(s,fresh)=>{ d.className="rl mini win"; head.textContent=""; body.textContent=""; demo();
@@ -1818,7 +1822,7 @@ function howBuy(app,kick,title){
   [["Elegí tu producto y tu pack","1, 2 o 3 unidades: cuantas más llevás, más ahorrás."],["Completá tus datos","Nombre, WhatsApp, ciudad y dirección. Sin tarjeta."],["Te confirmamos por WhatsApp","Te escribimos para confirmar el pedido y coordinar la entrega."],["Recibís y pagás en tu casa","Pagás en efectivo al recibir. El envío no tiene costo."]].forEach(([t,d],k)=>{ const li=el("li"); li.append(el("span","n",String(k+1))); const x=el("div"); x.append(el("b",null,t), el("p",null,d)); li.append(x); g.append(li); });
   i.append(g);
   const z=el("div","hbzones");
-  [["Asunción y Gran Asunción","24 a 48 horas hábiles"],["Interior del país","48 a 72 horas hábiles"],["Cambios","Hasta 30 días, sin uso y cerrado"]].forEach(([t,d])=>{ const x=el("div"); x.append(el("b",null,t), el("span",null,d)); z.append(x); });
+  [["Asunción y Central","24 a 48 horas hábiles"],["Interior del país","48 a 72 horas hábiles"],["Cambios","Hasta 30 días, sin uso y cerrado"]].forEach(([t,d])=>{ const x=el("div"); x.append(el("b",null,t), el("span",null,d)); z.append(x); });
   i.append(z); app.append(s); return i;
 }
 function lpSlider(title,ids,img,cap){
@@ -1925,8 +1929,8 @@ function viewHome(app){
   rs.append(tabs,panel); app.append(rs); showR(0);
   if(byId["vitc"]) videoRail(app,byId["vitc"],[1, 2, 3, 4, 5, 6]);
   const fq=el("section","sec gut"); fq.append(secHead("Preguntas frecuentes")); const acc=el("div","acc wide");
-  [["¿Cómo pago mi pedido?","Podés pagar en efectivo cuando recibís el pedido, o por transferencia. En Asunción y Gran Asunción podés transferir antes de que salga el delivery o al recibir el paquete."],
-   ["¿Cuánto tarda en llegar?","Asunción y Gran Asunción: 24 a 48 horas hábiles. Interior del país: 48 a 72 horas hábiles. El envío es gratis a todo Paraguay."],
+  [["¿Cómo pago mi pedido?","Podés pagar en efectivo cuando recibís el pedido, o por transferencia. En Asunción y Central podés transferir antes de que salga el delivery o al recibir el paquete."],
+   ["¿Cuánto tarda en llegar?","Asunción y Central: 24 a 48 horas hábiles. Interior del país: 48 a 72 horas hábiles. El envío es gratis a todo Paraguay."],
    ["¿Son productos originales?", "Vendemos cada producto en su envase original y cerrado. Si llega abierto o dañado, no lo uses y escribinos."],
    ["¿Sirven para piel madura?", "Sí. Cada producto indica para qué sirve y dónde se aplica. Si tenés piel sensible, probá primero en una zona chica. Los resultados varían según cada piel."],
    ["¿Puedo usar varios productos juntos?", "Sí. En cada producto te mostramos con qué se combina y cómo usarlo."],
@@ -1947,13 +1951,15 @@ function viewList(app){
 }
 
 let sel={n:1,tone:0};
+/* Si el producto ya está en el carrito, la ficha muestra ese mismo pack: al volver atrás no regresa a 1. */
+function selFor(h){ try{ const id=String(h||"").replace(/^#?p-/,""); const p=byId[id], l=p&&cart.find(x=>x.id===id&&x.special==null); if(!l) return {n:1,tone:0}; const ti=p.tones?Math.max(0,p.tones.indexOf(l.tone)):0; return {n:Math.min(3,Math.max(1,l.n|0)),tone:ti,touched:true}; }catch(e){ return {n:1,tone:0}; } }
 function buyNow(id,n,tone){
   const ex=cart.find(l=>l.id===id&&l.tone===tone&&l.special==null);
   if(ex){ ex.n=n; } else cart.push({id,n,tone:tone||null});
   saveCart(); if(typeof TDS!=="undefined"&&TDS.ready&&TDS.map[id]) TD.event("AddToCart",[{id:String(TDS.map[id].productId),quantity:n}]);
   go("checkout");
 }
-const FAQG=[["¿Puedo pagar al recibir?", "Sí. Elegís pago contra entrega y pagás cuando recibís el pedido. No necesitás tarjeta. Al confirmar, te comprometés a recibir y pagar tu pedido."], ["¿El envío es gratis?", "Sí, el envío estándar es gratis a todo Paraguay."], ["¿Cuándo llega?", "Asunción y Gran Asunción: 1 a 2 días hábiles (24–48 h hábiles). Interior: 2 a 3 días hábiles (48–72 h hábiles). Son estimaciones en días hábiles, sin contar fines de semana ni feriados."], ["¿Cómo se confirma el pedido?", "Al terminar ves tu número de pedido. Después te escribimos por WhatsApp al número que dejaste para confirmar y coordinar la entrega."], ["¿El regalo corresponde a mi opción?", "El regalo corresponde solo a la opción que lo indica en cada producto. Lo ves antes de pedir, en la opción que elegís."], ["¿Qué hago si llega equivocado, dañado o incompleto?", "Avisanos dentro de las 48 horas de recibirlo. Los cambios se aceptan hasta 30 días con el producto sin uso y cerrado."]];
+const FAQG=[["¿Puedo pagar al recibir?", "Sí. Elegís pago contra entrega y pagás cuando recibís el pedido. No necesitás tarjeta. Al confirmar, te comprometés a recibir y pagar tu pedido."], ["¿El envío es gratis?", "Sí, el envío estándar es gratis a todo Paraguay."], ["¿Cuándo llega?", "Asunción y Central: 1 a 2 días hábiles (24–48 h hábiles). Interior: 2 a 3 días hábiles (48–72 h hábiles). Son estimaciones en días hábiles, sin contar fines de semana ni feriados."], ["¿Cómo se confirma el pedido?", "Al terminar ves tu número de pedido. Después te escribimos por WhatsApp al número que dejaste para confirmar y coordinar la entrega."], ["¿El regalo corresponde a mi opción?", "El regalo corresponde solo a la opción que lo indica en cada producto. Lo ves antes de pedir, en la opción que elegís."], ["¿Qué hago si llega equivocado, dañado o incompleto?", "Avisanos dentro de las 48 horas de recibirlo. Los cambios se aceptan hasta 30 días con el producto sin uso y cerrado."]];
 function ilImg(id,k,alt){ const d=el("div","ilimg"); const im=el("img"); im.src=id+"-"+k+".jpg"; im.alt=alt; im.loading="lazy"; im.onerror=()=>d.remove(); d.append(im); return d; }
 function ilSec(app,kick,title,lead){ const s=el("section","ilsec gut"); const i=el("div","in"); if(kick) i.append(el("p","kicker",kick)); if(title) i.append(el("h2",null,title)); if(lead) i.append(el("p","lead2",lead)); s.append(i); app.append(s); return i; }
 const MASKS={"cuello": {"src": "cuello-0", "x": 127, "y": 178, "w": 746, "h": 679, "m": "iVBORw0KGgoAAAANSUhEUgAAAuoAAAKnAQAAAAD42lW5AAACZUlEQVR42u3dQW7TQBQA0D+OpWZFu2RHj8AN2pvV3IAbkaOkN8iykVpPF0GCRoTYo3zA9P315Gny/efbjsZxhDgTtdZtGv5Qf4rhwvh1PRHDpRIzJcb7FryUsWlO3bRxXdf0lctuIt+3pfTDRH7dxpdphdy1VsTHXL7P5btcPnL5sujZ4/F4PB6Pfw/8jeTg8Xg8Ho/H4/F4PB6Px+N/8LeNH6xyj8fj8Xg8Ho/H4+M9bNobJo26q62xy8399YSNy+Vuk3VYX/rUylnV5MLc5PKfc/l1Lt/n8t2iW1rR7/8eP0gOHo/H4/F4PB6Px7t1w+MVJh6Px+PxeDwej8fj8Xg8Ho/H4/F4PB6Px+PxeDweH7b/SA4ej8fj8Xg8Ho/H4/F4PB6Px+PxeDwej8fj8Xg8Ho/H4/F4PB6Px+PxeDwej4+G13Z7fZbKweP/KH8vOXhnK4fWodUU/nl+Izl4Ddk1psrB4/F4F+D4/+ZKAY/H4/F4PB6Px+PdNrvxdGj9ZKHnqHuFqefg8Xg8Ho/H4/F4PB6Px+PxeDwej8fj8Xg8Ho/H4/F4PD78RYzcL4TfLnr2u0XP/mnRs3/O5cdFJ6cmz35YdEvb5PLbXH6Xy8/tCl9j1h72q6n+fh0REasZ67x0cXb0YznEQY9xXnJ+M/xLKaWU2zh64mBe1OM4U0sPdXJEF2+W7eMvpnscmxmPVvTfh9e05buq8xbup8m5GaOPeCnzprPLbWlPs5ZVNDwMM3Vg1+U28Ra+HlbxzdmBY1NyjuJ009qvL1Du+3JqLSZcol296S4XX6yH73JoNKknwm/PEa8q8FGhbBNiAQAAAABJRU5ErkJggg=="}, "vitc": {"src": "vitc-0", "x": 311, "y": 132, "w": 399, "h": 750, "m": "iVBORw0KGgoAAAANSUhEUgAAAY8AAALuAQAAAAB+oacoAAACc0lEQVR42u3dTU7jMBiA4a8BCRZIdInEJieBHokb1DeYK3k5x/ARzM4dZeJZgDSTwU5xa8Wx82YZePT92Elj01KR5GMnPnT6fR8n3V3w9MNMlO4+fHqO7CP5zpDIeTVD+uSOdelN7g7h84e8USCQmsjjsHt9EfmxF3n7/N03ef75InL0wUPLa/gH3sSjxC6yp7V27JYJA4FAII0SXVstQ+nETNHyXdYotmgtNmsUt4ELeebZcthA+TprlHGd5ffpJHpLEhVPzLc/YXz5xFQrTe7jl1HGKOaiWjRPfaEXhI2Ubwom5hq6kHMnZhe59rMRyyIx+dl6icQM4wJJW/MskZhmXFohqnxiI+MCSXmE85El/UofriCrJGP2KIomN7J8a54M2aPoNZbPnb8u4uhY8bulaaR8rv26iK20FsvDFQQyufFupXzHSxLkWqLp2EbI0Hj5itGHQCBtk5GOXU88HYNAhC3oUrV4tqAhVZCRjkFWSvRaEzswlGWJyjFhBkYf0s5NCQKpjGg6BpHp37zpGAQCqYcYOgaBQNZNLB2DlCaWjkEgkEuJoWMQSG3E0TH5svXNhIFAIBDI4mSgYxCZvqWKjkEgEAhkcTLSMQgEAtk68XQMkpf4ymoxDKWkfIY1fxS1SC1aAtty2aOY62txlybWZ5v8ffyD/13yW+G4W1ZJDB3bJDF0TPhnL3QMAoFAIBAIJBuxdOzLemPrE8aub/mmzxOXqXx59MFDi4jI3X9nP6K4pG8wO5/YLwnsYu9uwm/e24W2uk/3IiLdb5nbFT9862upJ8e0fpXc0M+5dXOGnP7mdnr49sgdP2K4tPE+/lvGH50r4inQjH6OAAAAAElFTkSuQmCC"}, "cica": {"src": "cica-0", "x": 235, "y": 79, "w": 519, "h": 849, "m": "iVBORw0KGgoAAAANSUhEUgAAAgcAAANRAQAAAABfeiLIAAADS0lEQVR42u3dT27iMBTH8WdAgh0cYCQ4Qm8wvRm5xtwm0lwki1nMMp2VQSZvNjCatsR1YuLE5OtVq7QfPf+eE9w/CSIPGku9jqLztxoREVnbuwcvq1Bh6doOBxgLERHXPrsySPjuOX4ImUX7HETkbRdQw7e4NhoR9R0/bb6uYR25lBayiRZeJDYHbwwhOZjYU2qxiBZW0UL0hWGxmUANCAiPFXbkgICAgNAyjqpqAzYg3j2vrBbjb6PoJgICAgICAgLCnIUmSQ3N5HNws1kPOnANljMrXCh8B2uSDBfKqc+imk8vqqnPopxPL+qBazD76su/LW59RRiucuGCnfgslH11B8E9fQ7NjLrZsKoDVnyaGpReZCHYfGZR0M3hhTpVDSW9QAj8wT1VDRW9yEEo55RDzXpIIchevcOKiGzbj2eUg2U9ZCAoOXQSHDkgSNivxFLV0NCLJEKd/SxcRr1Q1iRCIsGmq6GgFwhphJocUgslOSDkIlTzyqFiPcxBKMmhm1CTAwJCpz9gmG0d8KSdtW1/YBG9QEDoK7gJz0LpJgJC5kJDDgiZCA05JBeUHBBmIzhyQBhLKMgBASGdYMkhvVCSAwKChP9zEzkgIPQXKnJAQEBAQIj7R7GxZ1HRTQQEBIRHCZYchhVKckBAQEB4JsGRA0LYCLuLpO29Bs1jZmHpRRphRQ4ICAjS98YDkkTITXDkkGL/oCQ5U0EHqqGhFwgICNMQCnJAQEBAkF63b5JDhkJJDggICAgI4wmWHBDGEypyQEBAQEBAQLjei0gOCAh5CzU5ICAgIIwhVOTQXbDkgICAgICAgICAMKrgyGHaQkkOCAgICAgIyQVHDiIiZukP4nK9yfzul5nccmg4LwYUlBwQhhBW/b/XzDBJZUU9SiiedQ8zhWv1OVqwHYVP7dRdrPCnYw5v5gNx2XVO8sfru09/3T5Yqnf8Wy4vt4ujqmrR6YmEH/MzfddDHbsj5Ro15OsmSQpPZuOpqs/924NmAjVofA1FdBX7sNdNz08Zaxv7mnWOzkEjgzDin0bQK+8pfkW9xs7CO42w/cMp/jp5iD6zfkcL515v5/K/oIc+b//1fvy8e1pVxzq8qbed6jb4nPw0jtGXmhHHX6LGO9LbcfnbAAAAAElFTkSuQmCC"}};
@@ -2040,7 +2046,9 @@ function viewProduct(app,id){
   const R=RUT[p.id]||{}; const tone=()=>p.tones?p.tones[sel.tone]:null;
   const w=el("section","pp gut");
   const HK=HOOK[p.id]||(CONT[p.id]&&R.para?{h:CONT[p.id].q,s:R.para}:null);
-  if(HK){ const hk=el("div","phook"); hk.append(el("p","h",HK.h), el("p","s",HK.s)); const ch=el("div","pchips"); ch.append(el("span","pr",gs(packPrice(p,1))), el("span",null,"Envío gratis"), el("span",null,"Pagás al recibir")); hk.append(ch); w.append(hk); }
+  if(HK){ const hk=el("div","phook"); hk.append(el("p","h",HK.h), el("p","s",HK.s)); const ch=el("div","pchips"); ch.append(el("span","pr",gs(packPrice(p,1))), el("span",null,"Envío gratis"), el("span",null,"Pagás al recibir")); hk.append(ch);
+    { const eb=el("button","pkgo"); eb.type="button"; eb.append(el("b",null,"Elegir mi pack"), el("span",null,(typeof giftOf==="function"&&(giftOf(p.id,2)||giftOf(p.id,3)))?"Los packs traen regalo":"Llevando 2 o 3 pagás menos")); eb.addEventListener("click",()=>{ const bx=document.querySelector("#app .bundle"); if(bx) bx.scrollIntoView({behavior:"smooth",block:"start"}); }); hk.append(eb); }
+    w.append(hk); }
   const gal=el("div","pgal"); const main=el("div","main"); gal.append(main); const nImg=IMGN[p.id]||0;
   const usePk=sel.touched&&PACKS.has(p.id); const k0=usePk?-1:0;
   if(PACKS.has(p.id)){ const im=el("img"); im.alt=p.name; if(usePk) packSrc(im,p.id,sel.n); else sceneInto(im,p.id,"hero",0,0,true); main.append(im);
@@ -2068,8 +2076,8 @@ function viewProduct(app,id){
     { const G=giftOf(p.id,n); if(G) m.append(el("span","bgift","🎁 + "+G.t+" GRATIS"+(giftTot(p.id,n)?" · recibís "+giftTot(p.id,n):""))); }
     if(n===2&&p.id==="beevenom") m.append(el("span","bshare","Una para vos y otra para compartir"));
     b.append(m);
-    const r=el("span","bpr"); r.append(cmpEl(p,n), el("b",null,gs(packPrice(p,n)))); b.append(r);
-    b.addEventListener("click",()=>{sel.n=n;sel.touched=true;rerenderKeep();}); bo.append(b);
+    const r=el("span","bpr"); { const sep=packPrice(p,1)*n; if(n>1&&sep>packPrice(p,n)){ const sx=el("s",null,gs(sep)); sx.title="Comprando por separado"; r.append(sx); } else r.append(cmpEl(p,n)); } r.append(el("b",null,gs(packPrice(p,n)))); b.append(r);
+    b.addEventListener("click",()=>{sel.n=n;sel.touched=true; /* si ya está en el carrito, el carrito toma esta misma cantidad */ try{ const cl=cart.find(x=>x.id===p.id&&x.special==null); if(cl&&cl.n!==n){ cl.n=n; saveCart(); } }catch(e){} rerenderKeep();}); bo.append(b);
     if(sel.n===n&&sel.touched) bo.append(packDetail(p,n));
   });
   bx.append(bo); inf.append(bx);
@@ -2149,8 +2157,14 @@ function undBlock(app,p){ const k=UNDMAP[p.id], U=UND[k]; if(!U) return;
   i.append(g); if(U.n) i.append(el("p","undn",U.n)); app.append(s); }
 function rerenderKeep(){ const y=window.scrollY; route(); window.scrollTo(0,y); }
 let bump=false, form={};
+/* Extra opcional del pedido: envío exprés + paquete seguro, un solo precio. Viaja como una línea más del pedido.
+   Solo aparece si la tienda tiene un producto con este nombre exacto. */
+let xpOn=false; const XPRS={n:"Envío exprés + Paquete seguro",short:"Envío exprés + paquete seguro",price:15000,
+  d:"Tu pedido sale primero. Si se pierde o llega dañado, te mandamos otro sin costo."};
+function xpOk(){ try{ return !!(TDS.ready&&TDS.map&&TDS.map.xp&&!tdSinStock(TDS.map.xp)); }catch(e){ return false; } }
+function xpPrice(){ try{ const it=TDS.map.xp.item, v=it&&Number(it.salePrice||it.price); if(v>0) return v; }catch(e){} return XPRS.price; }
 function lineTotal(l){ return l.special!=null? l.special : packPrice(byId[l.id],l.n); }
-function cartTotal(){ return cart.reduce((a,l)=>a+lineTotal(l),0) + (bump&&BUMP.id?BUMP.price:0); }
+function cartTotal(){ return cart.reduce((a,l)=>a+lineTotal(l),0) + (bump&&BUMP.id?BUMP.price:0) + (xpOn&&xpOk()?xpPrice():0); }
 const BUMPS={"vitc": {"n": "Crema con vitamina C · Precio especial en tu pedido", "why": "Crema hidratante para rostro y contorno de ojos.", "vid": "bump-vitc-v", "cap": "Así se usa: a toquecitos en rostro y contorno de ojos"}, "cica": {"n": "Crema para cicatrices · Precio especial en tu pedido", "why": "Crema cosmética para cuidar la apariencia de las marcas en la piel.", "vid": "bump-cica-v", "cap": "Así se usa: una pequeña cantidad sobre la piel limpia y seca"}, "cuello": {"n": "Mascarilla de cuello · Precio especial en tu pedido", "why": "Mascarilla de colágeno para hidratar y suavizar la piel del cuello. Kit de 4 parches.", "vid": "bump-cuello-v", "cap": "Así se usa: sobre el cuello limpio y seco"}};
 const BUMP_FOR={"cuello": "vitc", "vitc": "cuello", "cica": "vitc"};
 /* Una oferta solo se ofrece si su producto sigue a la venta y, con la tienda conectada, si la oferta existe en la tienda. */
@@ -2201,23 +2215,33 @@ function viewCheckout(app){
     const th=el("span","bimg"); { const im=el("img"); im.alt=nm; if(typeof sceneInto==="function"&&PACKS.has(bid)) sceneInto(im,bid,"card",0,0,true); else im.src=bid+"-0.jpg"; const bv=(window.__perf&&window.__perf.l>=2)?null:BUMPS[bid].vid; if(bv){ const v=el("video"); v.muted=true; v.loop=true; v.autoplay=true; v.playsInline=true; ["muted","loop","autoplay","playsinline"].forEach(a=>v.setAttribute(a,"")); v.preload="metadata"; v.poster=bv+".jpg"; v.src=bv+".mp4"; v.setAttribute("aria-label",BUMPS[bid].cap||nm); th.classList.add("hasv"); im.className="bpk"; th.append(v,im); if(BUMPS[bid].cap) th.append(el("span","bcap",BUMPS[bid].cap)); const pl=()=>{ const q=v.play(); if(q&&q.catch) q.catch(()=>{}); }; setTimeout(pl,60); } else th.append(im); }
     if(ahorro>0) th.append(el("span","bsave","Ahorrás "+gs(ahorro)));
     const tx=el("span","btx");
+    if(cart.some(l=>(giftOf(l.id,l.n)||{}).id===bid)) tx.append(el("span","bhave","Ya llevás 1 de regalo con tu pack."));
     const t=el("b"); t.append(document.createTextNode("Sumá "+((cart.some(l=>l.id===bid||(giftOf(l.id,l.n)||{}).id===bid))?(/^(crema|mascarilla)/i.test(nm)?"otra ":"otro "):"")+nm+" por solo "), el("strong",null,gs(BUMP.price))); tx.append(t);
     const cmp=el("span","bcmp");
     { const r1=el("span","r"); r1.append(el("span",null,BUMPS[bid].ap||"Comprándolo aparte"), el("s",null,gs(aparte)));
       const r2=el("span","r now"); r2.append(el("span",null,"Sumándolo a este pedido"), el("strong",null,gs(BUMP.price))); cmp.append(r1,r2); }
-    tx.append(cmp);
-    if(BUMPS[bid].pts){ if(BUMPS[bid].pk) tx.append(el("span","bptk",BUMPS[bid].pk)); BUMPS[bid].pts.forEach(t=>tx.append(el("span","bpt",t))); }
-    tx.append(el("span","bwhy",(base?"Combina con tu "+(base.short||base.name)+". ":"")+BUMPS[bid].why+" Te llega en el mismo paquete."));
+    /* en el celular el detalle queda plegado: así el botón de pedir se ve sin tener que bajar tanto */
+    const more=el("span","bmore"); more.id="bMore";
+    if(BUMPS[bid].pts){ if(BUMPS[bid].pk) more.append(el("span","bptk",BUMPS[bid].pk)); BUMPS[bid].pts.forEach(t=>more.append(el("span","bpt",t))); }
+    more.append(el("span","bwhy",(base?"Combina con tu "+(base.short||base.name)+". ":"")+BUMPS[bid].why+" Te llega en el mismo paquete."));
+    const mb=el("button","bmoreb","Ver para qué sirve"); mb.type="button"; mb.setAttribute("aria-expanded","false"); mb.setAttribute("aria-controls","bMore");
+    mb.addEventListener("click",e=>{ e.preventDefault(); e.stopPropagation(); const o=bl.classList.toggle("open"); mb.setAttribute("aria-expanded",String(o)); mb.textContent=o?"Ocultar detalle":"Ver para qué sirve"; });
     const cta=el("span","bcta"), cb=el("input"), ct=el("span"); cb.type="checkbox"; cb.id="cBump"; cb.checked=bump;
     const lab=()=>{ ct.textContent=bump?"✓ Sumado a tu pedido · Tocá para quitarlo":"SÍ, SUMARLO POR "+gs(BUMP.price).toUpperCase(); };
     cb.addEventListener("change",()=>{ bump=cb.checked; bl.classList.toggle("on",bump); lab(); drawSum(); }); lab(); cta.append(cb,ct);
-    bl.append(th,tx,cta); fm.append(bl);
+    bl.append(th,tx,cmp,mb,more,cta); fm.append(bl);
   }
+  /* Extra opcional: envío exprés + paquete seguro. Desmarcado; se muestra solo si la tienda lo tiene. */
+  { const xl=el("label","xpo"); xl.id="xpOpt"; xl.hidden=!xpOk(); const xc=el("input"); xc.type="checkbox"; xc.id="cXp"; xc.checked=xpOn;
+    const xt=el("span","xpt"); xt.append(el("b",null,XPRS.short.charAt(0).toUpperCase()+XPRS.short.slice(1)), el("span",null,XPRS.d));
+    const xe=el("strong","xpp","+ "+gs(xpPrice()));
+    xc.addEventListener("change",()=>{ xpOn=xc.checked; xl.classList.toggle("on",xpOn); drawSum(); }); xl.classList.toggle("on",xpOn);
+    xl.append(xc,xt,xe); fm.append(xl); }
   const pay=el("fieldset","paysel"); pay.style.border="0"; pay.style.padding="0"; pay.style.margin="0"; pay.append(el("legend","lbl","Forma de pago"));
   [["ce","Pago contra entrega","Pagás cuando recibís el pedido. Disponible en todo Paraguay."],["tr","Transferencia bancaria","Te pasamos los datos por mensaje al confirmar. En Asunción podés transferir al recibir."]].forEach(([v,t,d],i)=>{const l=el("label");const r=el("input");r.type="radio";r.name="pago";r.value=v;r.checked=(form.pago||"ce")===v;r.addEventListener("change",()=>{form.pago=v;});const x=el("span");x.append(el("b",null,t),el("span",null,d));l.append(r,x);pay.append(l);});
   fm.append(pay);
   const sub=el("button","addbtn","Confirmar pedido"); sub.type="submit"; fm.append(sub);
-  { const wm=el("p","wamini"); wm.hidden=true; wm.append(document.createTextNode("¿No podés completar tu pedido? ")); const a=el("a",null,"Te ayudamos por WhatsApp"); a.dataset.wa="Hola, quiero hacer este pedido en Royelia y necesito ayuda para terminarlo: "+cart.map(l=>(byId[l.id].short||byId[l.id].name)+" × "+l.n).join(", ")+"."; wm.append(a); fm.append(wm); }
+  { const wm=el("p","wamini"); wm.hidden=true; wm.append(document.createTextNode("¿No podés completar tu pedido? ")); const a=el("a",null,"Te ayudamos por WhatsApp"); a.id="waHelp"; a.dataset.st="Royelia"; a.dataset.wa=waHelpTxt("Royelia"); wm.append(a); fm.append(wm); }
   fm.append(el("p","note",(window.TD&&TD.on)?"Estamos conectando con la tienda…":"Vista previa: este formulario todavía no envía pedidos. Se conecta a la tienda cuando lo apruebes."));
   fm.addEventListener("submit",e=>{e.preventDefault(); let ok=true;
     [["cNom",v=>/\S+\s+\S+/.test(v.trim()),"Escribí tu nombre y apellido"],["cTel",v=>v.replace(/\D/g,"").length>=9,"Escribí un WhatsApp válido"],["cDep",v=>!!v,"Elegí tu departamento"],["cCiu",v=>v.trim().length>=2,"Escribí tu ciudad y elegila de la lista"],["cDir",v=>v.trim().length>=5,"Escribí tu dirección"]].forEach(([id,t,m])=>{const i=$(id);if(!t(i.value||"")){ok=false;i.parentElement.classList.add("bad");i.parentElement.querySelector(".err").textContent=m;}});
@@ -2233,10 +2257,15 @@ function viewCheckout(app){
 function drawSum(){
   const S=$("sumbox"); if(!S) return; S.textContent=""; S.append(el("span","lbl","Tu pedido"));
   const rmx=(name,fn)=>{const b=el("button","rmx","✕");b.type="button";b.title="Quitar";b.setAttribute("aria-label","Quitar "+name+" del pedido");b.addEventListener("click",fn);return b;};
-  cart.forEach((l,ix)=>{const p=byId[l.id];const r=el("div","row");const pr=el("span","pz",gs(lineTotal(l)));pr.append(rmx(p.short,()=>{cart.splice(ix,1);saveCart(); if(!cart.length){bump=false;route();} else drawSum();}));r.append(el("span",null,p.short+(l.tone?" · "+l.tone:"")+" × "+l.n+(giftOf(l.id,l.n)?" + "+giftOf(l.id,l.n).t+" de regalo":"")),pr);S.append(r);});
+  cart.forEach((l,ix)=>{const p=byId[l.id];const r=el("div","row");const pr=el("span","pz",gs(lineTotal(l)));pr.append(rmx(p.short,()=>{cart.splice(ix,1);saveCart(); if(!cart.length){bump=false;xpOn=false;route();} else drawSum();}));r.append(el("span",null,p.short+(l.tone?" · "+l.tone:"")+" × "+l.n+(unq(l.id,l.n)?" "+unw(l.id,l.n!==1)+" ("+unq(l.id,l.n)+")":"")+(giftOf(l.id,l.n)?" + "+giftOf(l.id,l.n).t+" de regalo":"")),pr);S.append(r);});
   if(bump&&BUMP.id){const r=el("div","row");const pr=el("span","pz",gs(BUMP.price));pr.append(rmx(byId[BUMP.id].short||byId[BUMP.id].name,()=>{bump=false;const cb=$("cBump");if(cb){cb.checked=false;cb.dispatchEvent(new Event("change"));}drawSum();}));r.append(el("span",null,(byId[BUMP.id].short||byId[BUMP.id].name)+" × 1 · precio especial"),pr);S.append(r);}
-  const e=el("div","row e");e.append(el("span",null,"Envío"),el("span",null,"Gratis"));S.append(e);
+  { const xl=$("xpOpt"); if(xl){ xl.hidden=!xpOk(); if(!xpOk()) xpOn=false; const xe=xl.querySelector(".xpp"); if(xe) xe.textContent="+ "+gs(xpPrice()); const xc=$("cXp"); if(xc&&xc.checked!==xpOn) xc.checked=xpOn; xl.classList.toggle("on",xpOn); } }
+  if(xpOn&&xpOk()){const r=el("div","row");const pr=el("span","pz",gs(xpPrice()));pr.append(rmx(XPRS.short,()=>{xpOn=false;drawSum();}));r.append(el("span",null,XPRS.short),pr);S.append(r);}
+  const e=el("div","row e");e.append(el("span",null,"Envío"),el("span",null,xpOn&&xpOk()?"Exprés":"Gratis"));S.append(e);
   const t=el("div","row t");t.append(el("span",null,"Total al recibir"),el("span",null,gs(cartTotal())));S.append(t);
+  /* un solo total: "Total a pagar" y el botón de tarjeta cambian en el mismo instante que el resumen; la tienda lo confirma enseguida */
+  try{ const ct=$("coTot"); if(ct&&!tdCoupon()){ const v=gs(cartTotal()); ct.querySelector("b").textContent=v; const cbn=$("cardBtn"), sp=cbn&&cbn.querySelector("span"), pc=cbn?(parseInt(cbn.dataset.pct,10)||0):0; if(sp&&/Gs\.\s?[\d.]+/.test(sp.textContent)) sp.textContent=sp.textContent.replace(/Gs\.\s?[\d.]+/,gs(Math.round(cartTotal()*(100-pc)/100)));
+    const sbt=document.querySelector("#coTot ~ .paybtn.cod span, .paybtn.cod span"); if(sbt) sbt.textContent=sbt.textContent.replace(/Envío (gratis|exprés)/,xpOn&&xpOk()?"Envío exprés":"Envío gratis"); } }catch(e){}
   if(TDS.ready) tdSum(S);
 }
 let last=null;
@@ -2307,7 +2336,7 @@ function viewThanks(app){
   w.append(el("span","tok","✓ Pedido recibido"+(last.orderId?" · N.º "+last.orderId:"")), el("h1",null,"¡Gracias, "+((last.name||"").trim().split(" ")[0])+"!"));
   w.append(el("p",null,"Recibimos tu pedido por "+gs(last.total)+(last.pago==="td"?(last.opt&&last.opt.label?". Forma de pago: "+last.opt.label+".":"."):last.pago==="tr"?". Te enviamos los datos para la transferencia al confirmar.":". Lo pagás al recibir.")));
   { const c=el("div","tcard"); c.id="tCard"; const row=(a,b2,k)=>{ const r=el("div","row"+(k?" "+k:"")); r.append(el("span",null,a),el("span",null,b2)); c.append(r); };
-    thanksLines().forEach(l=>row(l.name,"× "+l.n));
+    thanksLines().forEach(l=>row(l.name,"× "+l.n)); if(last.xp) row(XPRS.short.charAt(0).toUpperCase()+XPRS.short.slice(1),"× 1");
     row("Envío","Gratis"); row(thanksPaid()?"Total":"Total a pagar al recibir",gs(last.total),"t");
     c.append(el("span","tm","Entrega estimada: "+(["asuncion","central","capital"].includes(norm(last.dep))?"24 a 48 horas hábiles.":"48 a 72 horas hábiles.")+" Te escribimos al "+last.tel+" para coordinar."));
     w.append(c); }
@@ -2324,7 +2353,9 @@ function addToCart(id,n,tone){
   saveCart(); openCart();
 }
 function openCart(){ undoBuf=null; drawCart(); $("scrim").hidden=false; $("drawer").hidden=false; document.body.style.overflow="hidden"; setTimeout(()=>{const x=$("drawer").querySelector(".x");x&&x.focus();},30); }
-function closeCart(){ $("scrim").hidden=true; $("drawer").hidden=true; document.body.style.overflow=""; }
+function closeCart(){ $("scrim").hidden=true; $("drawer").hidden=true; document.body.style.overflow="";
+  /* la ficha toma la cantidad que quedó en el carrito: si después toca "Pedir ahora", pide esa misma */
+  try{ if(location.hash.startsWith("#p-")){ const s2=selFor(location.hash); if(s2.touched&&(s2.n!==sel.n||!sel.touched)){ sel=s2; rerenderKeep(); } } }catch(e){} }
 $("scrim").addEventListener("click",closeCart);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("drawer").hidden)closeCart();});
 $("cartBtn").addEventListener("click",openCart);
@@ -2388,8 +2419,16 @@ function drawCart(){
 /* router */
 function setHeader(solid){ $("hdr").classList.toggle("solid",solid); }
 function go(h){ if(location.hash==="#"+h) route(); else location.hash=h; }
+/* --- Mejoras 18-dic --- */
+/* Si se cambia el carrito lateral estando en "Finalizar pedido", esa pantalla se actualiza al instante; si queda vacío, lo dice y ofrece volver a los productos. */
+{ const _dc=drawCart; drawCart=function(){ _dc.apply(this,arguments); try{ if(location.hash==="#checkout"){ if(!cart.length){ if($("sumbox")){ bump=false; route(); } } else if($("sumbox")) drawSum(); else route(); } }catch(e){} }; }
+/* La ayuda por WhatsApp del formulario lleva siempre el pedido que se está viendo: productos, regalo y total. */
+function waHelpTxt(st){ try{ const it=cart.map(l=>{ const p=byId[l.id]; let g=""; if(typeof giftOf==="function"){ const G=giftOf(l.id,l.n); if(G) g=" (+ "+G.t+" de regalo)"; } else if(l.n===3) g=" (+ cepillo de regalo)"; else if(l.n===2&&p.pack2) g=" (+ Celimax de regalo)"; return (p.short||p.name)+(l.tone?" · "+l.tone:"")+" × "+l.n+g; }); if(bump&&BUMP.id&&byId[BUMP.id]) it.push((byId[BUMP.id].short||byId[BUMP.id].name)+" × 1"); return "Hola, quiero hacer este pedido en "+st+" y necesito ayuda para terminarlo: "+it.join(", ")+". Total: "+gs(cartTotal())+"."; }catch(e){ return "Hola, necesito ayuda para terminar mi pedido en "+st+"."; } }
+/* En el celular, el resumen "Tu pedido" va justo arriba del botón de confirmar (antes quedaba al final de la página). */
+function sumArriba(){ try{ if(!window.matchMedia||!matchMedia("(max-width:860px)").matches) return; const S=$("sumbox"), fm=document.querySelector("#app form"); if(!S||!fm||S.parentElement===fm) return; const anc=fm.querySelector("#telChk")||fm.querySelector("#coTot")||fm.querySelector(".paysel:not([hidden])")||fm.querySelector("button[type=submit]"); if(anc){ anc.before(S); S.classList.add("inform"); } if(!document.getElementById("sumCss")){ const c=document.createElement("style"); c.id="sumCss"; c.textContent=".sumbox.inform{margin:6px 0 4px}.sumbox.inform~.cotot{display:none}"; document.head.append(c); } }catch(e){} }
+{ const _ds=drawSum; drawSum=function(){ _ds.apply(this,arguments); sumArriba(); try{ const a=document.getElementById("waHelp"); if(a){ a.dataset.wa=waHelpTxt(a.dataset.st); if(typeof waSync==="function") waSync(); } }catch(e){} }; }
 /* Páginas de información: mismos textos de la tienda anterior de Royelia, adaptados a esta tienda (pago contra entrega, atención por WhatsApp) */
-const INFO={"nosotros":{"t":"Sobre nosotros","b":["En Royelia acercamos productos de cuidado de la piel seleccionados para clientes de todo Paraguay.","Queremos que cada compra sea clara y sencilla. Por eso, en cada producto mostramos qué incluye el pedido, cómo se usa, las opciones disponibles, el precio final y los tiempos estimados de entrega.","## Nuestro compromiso","- Envío gratis a todo Paraguay.","- Pago contra entrega disponible en todo el país.","- Entrega estimada de 24 a 48 horas hábiles en Asunción y Gran Asunción.","- Entrega estimada de 48 a 72 horas hábiles en el interior.","- Atención por nuestro WhatsApp oficial en días hábiles.","Los resultados de los productos cosméticos pueden variar según el tipo de piel y la forma de uso. Recomendamos seguir las indicaciones de cada producto y suspender su uso ante cualquier reacción desfavorable.","Royelia es una tienda online con operación en Paraguay y no cuenta con un local de venta al público. Trabajamos para ofrecer información clara, pedidos bien preparados y una experiencia de compra segura de principio a fin."]},"envios":{"t":"Política de envíos y devoluciones","b":["En Royelia queremos que sepas exactamente cómo llegará tu pedido y qué opciones de pago tenés.","## Envío gratis a todo Paraguay","Todos los pedidos realizados en la tienda online Royelia incluyen envío estándar sin costo adicional.","- Asunción y Gran Asunción: 24 a 48 horas hábiles.","- Interior del país: 48 a 72 horas hábiles.","Los plazos comienzan después de confirmar el pedido y pueden variar por feriados, condiciones climáticas o disponibilidad de la transportadora. Si ocurre una demora extraordinaria, nos comunicaremos mediante los datos registrados en el pedido.","## Formas de pago","- Pago contra entrega, disponible en todo Paraguay: pagás en efectivo cuando recibís el paquete.","- Si hay otras formas de pago disponibles, las vas a ver al finalizar tu pedido.","## Dirección y recepción","Revisá que tu nombre, teléfono, ciudad, barrio, dirección y referencia estén correctos. Si la transportadora no puede ubicarte, la entrega puede requerir una nueva coordinación.","## Cambios, productos dañados o pedidos incorrectos","Si recibís un producto dañado, equivocado, incompleto o sin el regalo indicado en tu oferta, comunicate con nosotros dentro de las 48 horas posteriores a la entrega. Incluí tu número de pedido y fotografías del paquete y del producto.","Podés solicitar un cambio o devolución dentro de los 30 días posteriores a la entrega. Por razones de higiene, los cosméticos deben conservarse sin uso, cerrados, con su sello y empaque original. Esta condición no limita la atención de productos dañados, defectuosos, equivocados o incompletos.","Los productos comprados en promoción mantienen la cobertura por defectos, daños, faltantes o errores de preparación. Los reembolsos aprobados se procesan según el medio de pago utilizado.","No envíes contraseñas, códigos de seguridad ni datos completos de tarjetas."]},"terminos":{"t":"Términos y condiciones de uso","b":["Estos términos regulan el acceso, la navegación y las compras realizadas en la tienda online Royelia, con operación en Paraguay.","## 1. Uso del sitio","El sitio debe utilizarse de forma legal y de buena fe. Está prohibido intentar alterar precios, datos, pedidos, sistemas de seguridad o cualquier parte del funcionamiento de la tienda.","## 2. Productos e información","Royelia comercializa productos de cuidado personal, cosméticos, maquillaje y accesorios de belleza. Procuramos mostrar información e imágenes claras. La presentación, el color visto en pantalla y el empaque pueden presentar pequeñas variaciones.","Los resultados de productos cosméticos pueden variar según el tipo de piel, la frecuencia y la forma de uso. Las descripciones no sustituyen una consulta médica o dermatológica.","## 3. Disponibilidad","Todos los pedidos están sujetos a disponibilidad. Si después de confirmar una compra un producto no está disponible, nos comunicaremos para ofrecer un cambio, esperar reposición o solicitar un reembolso.","## 4. Precios y ofertas","Los precios están expresados en guaraníes paraguayos (PYG). Antes de agregar al carrito se muestra el precio correspondiente a una, dos o tres unidades, junto con cualquier regalo aplicable. Los precios ya confirmados en un pedido no se modifican posteriormente.","## 5. Pagos","Las formas de pago disponibles son las que se muestran al finalizar el pedido. Nunca solicitamos contraseñas, códigos de seguridad ni datos completos de tarjetas fuera del proceso de pago seguro.","## 6. Envíos","El envío estándar es gratis a todo Paraguay.","- Asunción y Gran Asunción: 24 a 48 horas hábiles.","- Interior del país: 48 a 72 horas hábiles.","El cliente debe proporcionar nombre, teléfono, ciudad, dirección y referencia correctos.","## 7. Cambios y devoluciones","Las solicitudes pueden realizarse dentro de los 30 días posteriores a la entrega. Por razones de higiene, los cosméticos deben estar sin uso, cerrados, con su sello y empaque original. Los productos dañados, defectuosos, equivocados, incompletos o con regalos faltantes serán atendidos según nuestra Política de envíos y devoluciones.","## 8. Uso seguro","Leé y seguí las indicaciones del producto. Cuando corresponda, realizá una prueba en una zona pequeña antes del uso general. Suspendé el uso ante una reacción desfavorable y consultá con un profesional de salud.","## 9. Propiedad intelectual","Los textos, diseños, fotografías propias, logotipos y elementos de la tienda pertenecen a Royelia o a sus respectivos titulares. No está permitida su reproducción comercial sin autorización.","## 10. Contacto","Para consultas sobre productos, pedidos, entregas, cambios o devoluciones, escribinos por nuestro WhatsApp oficial e incluí tu número de pedido cuando corresponda.","## 11. Legislación aplicable","Estos términos se rigen por las leyes de la República del Paraguay. Royelia podrá actualizarlos cuando sea necesario; la versión vigente será la publicada en esta página."]},"privacidad":{"t":"Política de privacidad","b":["## 1. Información que recopilamos","Podemos recopilar los siguientes datos cuando navegás o comprás en nuestra tienda:","- Datos de identificación personal (nombre, apellido, número de cédula o RUC en caso de facturación).","- Datos de contacto (correo electrónico, dirección, teléfono).","- Información de pago (procesada de manera segura a través de la plataforma de la tienda y proveedores de pago autorizados).","- Datos de navegación (cookies, dirección IP, dispositivo y páginas visitadas).","## 2. Uso de la información","La información recopilada se utiliza para:","- Procesar y confirmar pedidos de compra.","- Enviar información sobre el estado de tus pedidos y entregas.","- Ofrecer soporte y responder consultas.","- Mejorar tu experiencia de compra en nuestro sitio.","- Enviar promociones, ofertas y novedades (si das tu consentimiento).","## 3. Protección de la información","Implementamos medidas de seguridad técnicas y organizativas para proteger tu información.","No vendemos, alquilamos ni compartimos tus datos personales con terceros no autorizados.","## 4. Cookies","Utilizamos cookies para mejorar la navegación y personalizar tu experiencia en la tienda.","Podés configurar tu navegador para rechazar cookies, aunque esto puede afectar el funcionamiento del sitio.","## 5. Terceros y proveedores de servicios","Podemos compartir datos limitados con servicios de envío, pasarelas de pago y plataformas de marketing digital, únicamente para completar transacciones o mejorar el servicio.","## 6. Derechos del usuario","Como usuario tenés derecho a:","- Acceder, corregir o actualizar tus datos personales.","- Solicitar la eliminación de tu información de nuestras bases de datos.","- Retirar tu consentimiento para recibir comunicaciones comerciales.","Para ejercer estos derechos, escribinos por nuestro WhatsApp oficial.","## 7. Legislación aplicable","Esta Política se rige por las leyes de la República del Paraguay."]}};
+const INFO={"nosotros":{"t":"Sobre nosotros","b":["En Royelia acercamos productos de cuidado de la piel seleccionados para clientes de todo Paraguay.","Queremos que cada compra sea clara y sencilla. Por eso, en cada producto mostramos qué incluye el pedido, cómo se usa, las opciones disponibles, el precio final y los tiempos estimados de entrega.","## Nuestro compromiso","- Envío gratis a todo Paraguay.","- Pago contra entrega disponible en todo el país.","- Entrega estimada de 24 a 48 horas hábiles en Asunción y Central.","- Entrega estimada de 48 a 72 horas hábiles en el interior.","- Atención por nuestro WhatsApp oficial en días hábiles.","Los resultados de los productos cosméticos pueden variar según el tipo de piel y la forma de uso. Recomendamos seguir las indicaciones de cada producto y suspender su uso ante cualquier reacción desfavorable.","Royelia es una tienda online con operación en Paraguay y no cuenta con un local de venta al público. Trabajamos para ofrecer información clara, pedidos bien preparados y una experiencia de compra segura de principio a fin."]},"envios":{"t":"Política de envíos y devoluciones","b":["En Royelia queremos que sepas exactamente cómo llegará tu pedido y qué opciones de pago tenés.","## Envío gratis a todo Paraguay","Todos los pedidos realizados en la tienda online Royelia incluyen envío estándar sin costo adicional.","- Asunción y Central: 24 a 48 horas hábiles.","- Interior del país: 48 a 72 horas hábiles.","Los plazos comienzan después de confirmar el pedido y pueden variar por feriados, condiciones climáticas o disponibilidad de la transportadora. Si ocurre una demora extraordinaria, nos comunicaremos mediante los datos registrados en el pedido.","## Formas de pago","- Pago contra entrega, disponible en todo Paraguay: pagás en efectivo cuando recibís el paquete.","- Si hay otras formas de pago disponibles, las vas a ver al finalizar tu pedido.","## Dirección y recepción","Revisá que tu nombre, teléfono, ciudad, barrio, dirección y referencia estén correctos. Si la transportadora no puede ubicarte, la entrega puede requerir una nueva coordinación.","## Cambios, productos dañados o pedidos incorrectos","Si recibís un producto dañado, equivocado, incompleto o sin el regalo indicado en tu oferta, comunicate con nosotros dentro de las 48 horas posteriores a la entrega. Incluí tu número de pedido y fotografías del paquete y del producto.","Podés solicitar un cambio o devolución dentro de los 30 días posteriores a la entrega. Por razones de higiene, los cosméticos deben conservarse sin uso, cerrados, con su sello y empaque original. Esta condición no limita la atención de productos dañados, defectuosos, equivocados o incompletos.","Los productos comprados en promoción mantienen la cobertura por defectos, daños, faltantes o errores de preparación. Los reembolsos aprobados se procesan según el medio de pago utilizado.","No envíes contraseñas, códigos de seguridad ni datos completos de tarjetas."]},"terminos":{"t":"Términos y condiciones de uso","b":["Estos términos regulan el acceso, la navegación y las compras realizadas en la tienda online Royelia, con operación en Paraguay.","## 1. Uso del sitio","El sitio debe utilizarse de forma legal y de buena fe. Está prohibido intentar alterar precios, datos, pedidos, sistemas de seguridad o cualquier parte del funcionamiento de la tienda.","## 2. Productos e información","Royelia comercializa productos de cuidado personal, cosméticos, maquillaje y accesorios de belleza. Procuramos mostrar información e imágenes claras. La presentación, el color visto en pantalla y el empaque pueden presentar pequeñas variaciones.","Los resultados de productos cosméticos pueden variar según el tipo de piel, la frecuencia y la forma de uso. Las descripciones no sustituyen una consulta médica o dermatológica.","## 3. Disponibilidad","Todos los pedidos están sujetos a disponibilidad. Si después de confirmar una compra un producto no está disponible, nos comunicaremos para ofrecer un cambio, esperar reposición o solicitar un reembolso.","## 4. Precios y ofertas","Los precios están expresados en guaraníes paraguayos (PYG). Antes de agregar al carrito se muestra el precio correspondiente a una, dos o tres unidades, junto con cualquier regalo aplicable. Los precios ya confirmados en un pedido no se modifican posteriormente.","## 5. Pagos","Las formas de pago disponibles son las que se muestran al finalizar el pedido. Nunca solicitamos contraseñas, códigos de seguridad ni datos completos de tarjetas fuera del proceso de pago seguro.","## 6. Envíos","El envío estándar es gratis a todo Paraguay.","- Asunción y Central: 24 a 48 horas hábiles.","- Interior del país: 48 a 72 horas hábiles.","El cliente debe proporcionar nombre, teléfono, ciudad, dirección y referencia correctos.","## 7. Cambios y devoluciones","Las solicitudes pueden realizarse dentro de los 30 días posteriores a la entrega. Por razones de higiene, los cosméticos deben estar sin uso, cerrados, con su sello y empaque original. Los productos dañados, defectuosos, equivocados, incompletos o con regalos faltantes serán atendidos según nuestra Política de envíos y devoluciones.","## 8. Uso seguro","Leé y seguí las indicaciones del producto. Cuando corresponda, realizá una prueba en una zona pequeña antes del uso general. Suspendé el uso ante una reacción desfavorable y consultá con un profesional de salud.","## 9. Propiedad intelectual","Los textos, diseños, fotografías propias, logotipos y elementos de la tienda pertenecen a Royelia o a sus respectivos titulares. No está permitida su reproducción comercial sin autorización.","## 10. Contacto","Para consultas sobre productos, pedidos, entregas, cambios o devoluciones, escribinos por nuestro WhatsApp oficial e incluí tu número de pedido cuando corresponda.","## 11. Legislación aplicable","Estos términos se rigen por las leyes de la República del Paraguay. Royelia podrá actualizarlos cuando sea necesario; la versión vigente será la publicada en esta página."]},"privacidad":{"t":"Política de privacidad","b":["## 1. Información que recopilamos","Podemos recopilar los siguientes datos cuando navegás o comprás en nuestra tienda:","- Datos de identificación personal (nombre, apellido, número de cédula o RUC en caso de facturación).","- Datos de contacto (correo electrónico, dirección, teléfono).","- Información de pago (procesada de manera segura a través de la plataforma de la tienda y proveedores de pago autorizados).","- Datos de navegación (cookies, dirección IP, dispositivo y páginas visitadas).","## 2. Uso de la información","La información recopilada se utiliza para:","- Procesar y confirmar pedidos de compra.","- Enviar información sobre el estado de tus pedidos y entregas.","- Ofrecer soporte y responder consultas.","- Mejorar tu experiencia de compra en nuestro sitio.","- Enviar promociones, ofertas y novedades (si das tu consentimiento).","## 3. Protección de la información","Implementamos medidas de seguridad técnicas y organizativas para proteger tu información.","No vendemos, alquilamos ni compartimos tus datos personales con terceros no autorizados.","## 4. Cookies","Utilizamos cookies para mejorar la navegación y personalizar tu experiencia en la tienda.","Podés configurar tu navegador para rechazar cookies, aunque esto puede afectar el funcionamiento del sitio.","## 5. Terceros y proveedores de servicios","Podemos compartir datos limitados con servicios de envío, pasarelas de pago y plataformas de marketing digital, únicamente para completar transacciones o mejorar el servicio.","## 6. Derechos del usuario","Como usuario tenés derecho a:","- Acceder, corregir o actualizar tus datos personales.","- Solicitar la eliminación de tu información de nuestras bases de datos.","- Retirar tu consentimiento para recibir comunicaciones comerciales.","Para ejercer estos derechos, escribinos por nuestro WhatsApp oficial.","## 7. Legislación aplicable","Esta Política se rige por las leyes de la República del Paraguay."]}};
 function viewInfo(app,k){ const I=INFO[k]; const s=el("section","info gut"); s.append(el("h1",null,I.t)); let ul=null;
   I.b.forEach(x=>{ if(x.startsWith("## ")){ ul=null; s.append(el("h2",null,x.slice(3))); } else if(x.startsWith("- ")){ if(!ul){ ul=el("ul"); s.append(ul); } ul.append(el("li",null,x.slice(2))); } else { ul=null; s.append(el("p",null,x)); } });
   const w=el("a","wa"); w.hidden=true; w.innerHTML=WAICO; w.append(document.createTextNode("Escribinos por WhatsApp")); w.dataset.wa="Hola, tengo una consulta sobre Royelia: "; w.style.marginTop="20px"; s.append(w);
@@ -2410,9 +2449,9 @@ function route(){
   waSync(); window.scrollTo(0,0); rlSync(); tdTrack();
 }
 let lastHash=location.hash;
-window.addEventListener("hashchange",()=>{ const prev=lastHash; lastHash=location.hash; if(location.hash.startsWith("#p-")&&!(prev||"").startsWith(location.hash)) sel={n:1,tone:0}; route(); });
+window.addEventListener("hashchange",()=>{ const prev=lastHash; lastHash=location.hash; if(location.hash.startsWith("#p-")&&!(prev||"").startsWith(location.hash)) sel=selFor(location.hash); route(); });
 document.querySelectorAll("[data-go]").forEach(a=>a.addEventListener("click",()=>go(a.dataset.go)));
-saveCart(); route(); tdInit(); xmasSnow();
+saveCart(); if(location.hash.startsWith("#p-")) sel=selFor(location.hash); route(); tdInit(); xmasSnow();
 
 (async()=>{
   try{ db=window.claude&&await window.claude.use("db"); }catch(e){}
@@ -2462,11 +2501,12 @@ form .ienv{margin-top:4px}
       old.hidden=true; old.after(top); }
     /* el detalle completo va después de los botones de pago, para quien quiera leerlo */
     if(!fm) return; var anc=document.getElementById("cardBtn")||fm.querySelector('button[type=submit]'); if(!anc) return;
-    var card=conTarjeta(), sig=card?"1":"0", box=fm.querySelector(".ienv"); if(box&&box.dataset.sig===sig&&anc.nextElementSibling===box) return; if(box) box.remove();
+    var card=conTarjeta(), sig=(card?"1":"0")+(function(){ var c=document.getElementById("cardBtn"); return c&&c.dataset&&c.dataset.pct?c.dataset.pct:""; })(), box=fm.querySelector(".ienv"); if(box&&box.dataset.sig===sig&&anc.nextElementSibling===box) return; if(box) box.remove();
     box=document.createElement("ul"); box.className="ienv"; box.dataset.sig=sig; box.setAttribute("aria-label","Detalle de envío y pago");
     box.append(fila("truck","Envío gratis a todo Paraguay","Asunción y Central: 24 a 48 horas hábiles. Interior: 48 a 72 horas hábiles."),
-               fila("cash","Pagás al recibir (contra entrega)","En efectivo, cuando el pedido llega a tu casa. También podés pagar por transferencia."));
-    if(card) box.append(fila("card","Con tarjeta llega más rápido","Tu pedido queda pago y confirmado al instante: sale primero y el delivery solo te lo entrega."));
+               fila("cash","Pagás al recibir (contra entrega)","En efectivo, cuando el pedido llega a tu casa. Si preferís transferir, avisanos por WhatsApp cuando te escribimos para confirmar y te pasamos los datos."));
+    if(card){ var cbx=document.getElementById("cardBtn"), pc=cbx&&cbx.dataset&&cbx.dataset.pct?(parseInt(cbx.dataset.pct,10)||0):0;
+      box.append(fila("card",pc?"Con tarjeta: "+pc+"% de descuento y llega más rápido":"Con tarjeta llega más rápido","Tu pedido queda pago y confirmado al instante: sale primero y el delivery solo te lo entrega.")); }
     box.append(fila("chat","Te escribimos por WhatsApp","Confirmamos tu pedido con vos antes de enviarlo."));
     anc.after(box); }
   function carrito(){ var df=document.querySelector(".drawer .df"); if(!df) return;
@@ -2561,6 +2601,53 @@ setInterval(txt,700);txt();
 .rltab .rlt{font-size:0;line-height:1}
 .rltab .rlt b{font-size:12.5px}
 }
+
+/* Oferta del pedido, versión corta en el celular: el botón de pedir queda cerca del último campo */
+.bump .bmoreb{display:none}
+.bump .bcmp{margin:0 16px}
+.bump .bmore{display:flex;flex-direction:column;gap:10px;padding:10px 16px 0}
+.bump .bhave{font-size:13.5px!important;font-weight:600;color:#4E1624!important}
+@media (min-width:700px){.bump{grid-template-areas:"k k" "i t" "i p" "i m" "i c"}.bump .bcmp{grid-area:p}.bump .bmore{grid-area:m}}
+@media (max-width:699px){
+.bump{display:grid;grid-template-columns:96px minmax(0,1fr);grid-template-areas:"k k" "i t" "p p" "b b" "m m" "c c"}
+.bump .bk{grid-area:k;padding:8px 12px;font-size:12px}
+.bump .bimg,.bump .bimg.hasv{grid-area:i;width:84px;height:84px;aspect-ratio:1/1;margin:12px 0 0 12px;border-radius:12px;align-self:start}
+.bump .bimg .bpk,.bump .bimg .bcap,.bump .bimg .bsave{display:none}
+.bump .bimg.hasv::after{display:none}
+.bump .btx{grid-area:t;padding:12px 12px 0;gap:6px;align-self:center}
+.bump b{font-size:17px;line-height:1.25}
+.bump .bcmp{grid-area:p;margin:10px 12px 0}
+.bump .bcmp .r{padding:7px 12px;font-size:14px}
+.bump .bcmp .r s{font-size:14.5px}
+.bump .bcmp .r.now strong{font-size:19px}
+.bump .bmoreb{grid-area:b;display:block;justify-self:start;margin:4px 12px 0;padding:8px 0;min-height:40px;background:none;border:0;color:#4E1624;font:inherit;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.bump .bmore{grid-area:m;display:none;padding:2px 14px 0}
+.bump.open .bmore{display:flex}
+.bump .bcta{grid-area:c;margin:8px 12px 12px;min-height:52px}
+}
+
+/* texto de transferencia encima del botón de pedido */
+.trhint{margin:12px 0 10px;font-size:13.5px;line-height:1.45;color:#704E4A}
+.trhint b{color:#4E1624}
+/* botón "Elegir mi pack" de la primera pantalla (solo celular) */
+.pkgo{display:none}
+@media (max-width:860px){.pkgo{display:inline-flex;align-items:baseline;gap:8px;margin-top:12px;min-height:44px;padding:10px 18px;border-radius:999px;border:1.5px solid #4E1624;background:#fff;color:#4E1624;font:inherit;cursor:pointer}.pkgo b{font-size:15px}.pkgo span{font-size:13px;color:#704E4A}#app .bundle{scroll-margin-top:96px}}
+/* extra opcional: envío exprés + paquete seguro */
+.xpo{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:start;margin:14px 0 0;padding:14px;border:1.5px solid #E7D3CC;border-radius:16px;background:#fff;cursor:pointer}
+.xpo[hidden]{display:none}
+.xpo.on{border-color:#4E1624;background:#FBF3F0}
+.xpo input{width:22px;height:22px;margin:1px 0 0;accent-color:#4E1624}
+.xpo .xpt{display:contents}
+.xpo input{grid-column:1;grid-row:1}
+.xpo .xpt b{grid-column:2;grid-row:1;font-size:15.5px;color:#4E1624;line-height:1.25}
+.xpo .xpt span{grid-column:2 / 4;grid-row:2;font-size:13.5px;color:#704E4A;line-height:1.4}
+.xpo .xpp{grid-column:3;grid-row:1;font-size:15.5px;color:#4E1624;white-space:nowrap}
+/* pestaña de la ruleta: al bajar por la página queda solo el ícono, para no tapar el texto */
+@media (max-width:860px){.rltab.mini .rlt{display:none}.rltab.mini{padding:8px 9px 8px 8px}}
 </style>
+<script>
+/* pestaña de la ruleta: se achica al bajar */
+(function(){ try{ var p=false; function f(){ p=false; var t=document.getElementById("rlTab"); if(t) t.classList.toggle("mini",window.scrollY>420); } window.addEventListener("scroll",function(){ if(!p){ p=true; requestAnimationFrame(f); } },{passive:true}); }catch(e){} })();
+</script>
 </body>
 </html>
